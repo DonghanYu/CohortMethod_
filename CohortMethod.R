@@ -152,6 +152,24 @@ addAnalysisDescription <- function(data, IdColumnName = "analysisId", nameColumn
   return(data)
 }
 
+# 세미콜론(;)으로 구분된 ID 문자열을 숫자 벡터로 바꿉니다.
+# 값이 없거나(길이 0), NA이거나, 빈 문자열이면 c()를 돌려줍니다.
+# TcosOfInterest.csv에 없는 비교쌍(음성대조군에만 있는 쌍)이나 빈 칸 때문에
+# "argument is of length zero" / "subscript out of bounds"가 나지 않게 합니다.
+parseIdList <- function(x) {
+  x <- as.character(x)
+  x <- x[!is.na(x) & trimws(x) != ""]
+  if (length(x) == 0) {
+    return(c())
+  }
+  ids <- trimws(strsplit(x[1], split = ";")[[1]])
+  ids <- ids[ids != ""]
+  if (length(ids) == 0) {
+    return(c())
+  }
+  return(as.numeric(ids))
+}
+
 createTcos <- function(outputFolder) {
   pathToCsv <- system.file("settings", "TcosOfInterest.csv", package = "HIRA")
   tcosOfInterest <- read.csv(pathToCsv, stringsAsFactors = FALSE)
@@ -163,13 +181,12 @@ createTcos <- function(outputFolder) {
   createTco <- function(i) {
     targetId <- tcs$targetId[i]
     comparatorId <- tcs$comparatorId[i]
-    outcomeIds <- as.character(
+    outcomeIds <- parseIdList(
       tcosOfInterest$outcomeIds[
         tcosOfInterest$targetId == targetId &
         tcosOfInterest$comparatorId == comparatorId
       ]
     )
-    outcomeIds <- as.numeric(strsplit(outcomeIds, split = ";")[[1]])
     outcomeIds <- c(
       outcomeIds,
       allControls$outcomeId[
@@ -177,28 +194,18 @@ createTcos <- function(outputFolder) {
         allControls$comparatorId == comparatorId
       ]
     )
-    excludeConceptIds <- as.character(
+    excludeConceptIds <- parseIdList(
       tcosOfInterest$excludedCovariateConceptIds[
         tcosOfInterest$targetId == targetId &
         tcosOfInterest$comparatorId == comparatorId
       ]
     )
-    if (length(excludeConceptIds) == 1 && is.na(excludeConceptIds)) {
-      excludeConceptIds <- c()
-    } else if (length(excludeConceptIds) > 0) {
-      excludeConceptIds <- as.numeric(strsplit(excludeConceptIds, split = ";")[[1]])
-    }
-    includeConceptIds <- as.character(
+    includeConceptIds <- parseIdList(
       tcosOfInterest$includedCovariateConceptIds[
         tcosOfInterest$targetId == targetId &
         tcosOfInterest$comparatorId == comparatorId
       ]
     )
-    if (length(includeConceptIds) == 1 && is.na(includeConceptIds)) {
-      includeConceptIds <- c()
-    } else if (length(includeConceptIds) > 0) {
-      includeConceptIds <- as.numeric(strsplit(includeConceptIds, split = ";")[[1]])
-    }
     tco <- CohortMethod::createTargetComparatorOutcomes(
       targetId = targetId,
       comparatorId = comparatorId,
